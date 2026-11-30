@@ -10,6 +10,12 @@ import { hashPassword } from "../utils/password.util.js";
 const schemaSql = fs.readFileSync(new URL("../../db/moto_routes_schema.sql", import.meta.url), "utf8");
 
 const picsum = (seed, w, h) => `https://picsum.photos/seed/${seed}/${w}/${h}`;
+// const MOTO_ROUTES =[
+//   "https://zontesmalaga.com/wp-content/uploads/2025/02/ruta-moto-1_baja-1170x558.jpg",
+//   "https://unik.es/wp-content/uploads/2023/05/rutas-en-moto-para-hacer-en-verano.jpg",
+//   "https://media.traveler.es/photos/659d39b3eb08b5df692d8faa/16:9/w_1920,c_limit/canary-ride-1G0nhKi5etM-unsplash.jpg",
+
+// ]
 
 // Inserta una fila (columnas en snake_case) y devuelve su id.
 async function insert(table, data) {

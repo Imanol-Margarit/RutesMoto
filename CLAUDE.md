@@ -37,6 +37,11 @@ Proyecto de clase: tienda y panel de rutas en moto. Monorepo con 4 aplicaciones.
 |---|---|---|---|
 | Comentarios | `comments` (ruta ↔ usuario, `rating` 1–5, `content`; único vivo por usuario y ruta: `uq_comments_ruta_user`) | `GET/POST /api/comments/route/:slug`, `PATCH/DELETE /api/comments/:id` | Leer: público. Crear: con sesión. Editar: autor. Borrar: autor, admin o host |
 | Wishlist | `wishlists` (N:M usuario ↔ ruta; único vivo: `uq_wishlists_user_ruta`) | `GET /api/wishlist`, `POST/DELETE /api/wishlist/:slug` | Todo con sesión. POST idempotente |
+| Carrito | `carts` (uno `active` por usuario: `uq_carts_user_active`) + `cart_items` (salida + `quantity`; único vivo: `uq_cart_items_cart_departure`) | `GET /api/cart`, `POST /api/cart/items`, `PUT/DELETE /api/cart/items/:id`, `DELETE /api/cart/clear` | Todo con sesión |
+
+- Carrito: el precio no se guarda, se lee de `departures`; subtotales y total los calcula `cart.service`. Añadir una salida repetida suma la cantidad (upsert). Se valida que la salida sea reservable y que `quantity` ≤ plazas libres (`FOR UPDATE`). El `PUT` puede cambiar a otra salida de la misma ruta. Checkout, orders, pagos y bookings: fase posterior (`carts.status` ya admite `converted`).
+- Concurrencia: **pesimista** en las plazas (`FOR UPDATE` de la salida) y **optimista** en el carrito (`carts.version`): `PUT/DELETE` de líneas y `/clear` exigen `If-Match` con `data.version` (`middlewares/version.middleware.js`); si no coincide, 409. Orden de bloqueo: carrito → salida.
+- Idempotencia: `POST /cart/items` exige `Idempotency-Key` (`middlewares/idempotency.middleware.js` + tabla `idempotency_keys`, 24 h, limpieza cada hora desde `server.js`). Misma clave y body → respuesta guardada (`Idempotent-Replayed: true`); otro body → 422; en curso → 409.
 
 - Solo se comenta o guarda en rutas publicadas (`shopRepository.findRouteBySlug`).
 - El detalle `GET /api/shop/routes/:slug` incluye `rating: { count, average }` y `wishlistCount`.
@@ -63,4 +68,5 @@ Proyecto de clase: tienda y panel de rutas en moto. Monorepo con 4 aplicaciones.
   - `shared/components/wishlist-button` (corazón, `variant` `full`/`icon`; sin sesión lleva a `/login?returnUrl`) y `wishlist-link` (corazón con badge en el navbar de la tienda y del panel).
   - `features/shop/pages/shop-wishlist`: página de rutas guardadas (reutiliza `route-shop-card`).
 - Wishlist: `WishlistStore` (signals: `items`, `slugs`, `count`) + `WishlistService` (carga al iniciar sesión, vacía al cerrarla, `toggle` optimista).
+- Carrito: `CartStore` (guarda el carrito tal cual llega de la API; ignora respuestas con `version` menor) + `CartService` (carga al iniciar sesión; envía `If-Match` y `Idempotency-Key`). `AddToCart` reutiliza la misma clave si la petición no obtuvo respuesta (timeout, 502/504). `ApiService` acepta cabeceras opcionales. Componentes: `shared/components/cart-icon` (header de tienda y panel), `features/shop/components/add-to-cart` (en cada salida del detalle), `cart-item`, `cart-summary` y la página `features/shop/pages/shop-cart` (`/shop/cart`, con `authGuard`).
 - Llamadas a la IA con `fetch` en `AgentService` (Groq puede tardar más que `apiTimeoutMs`).

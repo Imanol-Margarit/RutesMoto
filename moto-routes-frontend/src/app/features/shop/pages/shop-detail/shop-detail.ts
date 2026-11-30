@@ -8,6 +8,7 @@ import { ErrorState } from '../../../../shared/components/error-state/error-stat
 import { RouteMap } from '../../../../shared/components/route-map/route-map';
 import { RouteComments } from '../../components/route-comments/route-comments';
 import { WishlistButton } from '../../../../shared/components/wishlist-button/wishlist-button';
+import { AddToCart } from '../../components/add-to-cart/add-to-cart';
 import { CommentStats } from '../../../../core/models/comment.model';
 
 const DIFFICULTY_LABEL: Record<string, string> = { facil: 'Fácil', media: 'Media', dificil: 'Difícil' };
@@ -15,7 +16,7 @@ const SURFACE_LABEL: Record<string, string> = { asfalto: 'Asfalto', mixto: 'Mixt
 
 @Component({
   selector: 'app-shop-detail',
-  imports: [RouterLink, DatePipe, DecimalPipe, SkeletonLoader, ErrorState, RouteMap, RouteComments, WishlistButton],
+  imports: [RouterLink, DatePipe, DecimalPipe, SkeletonLoader, ErrorState, RouteMap, RouteComments, WishlistButton, AddToCart],
   template: `
     <section class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <a routerLink="/shop/rutas" class="text-sm font-semibold text-teal-700 hover:text-teal-800">← Volver al catálogo</a>
@@ -145,6 +146,7 @@ const SURFACE_LABEL: Record<string, string> = { asfalto: 'Asfalto', mixto: 'Mixt
                       {{ departure.seatsLeft }} {{ departure.seatsLeft === 1 ? 'plaza libre' : 'plazas libres' }}
                     </span>
                   </div>
+                  <app-add-to-cart [departureId]="departure._id" [seatsLeft]="departure.seatsLeft" />
                 </article>
               }
             </div>

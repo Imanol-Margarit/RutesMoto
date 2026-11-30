@@ -65,7 +65,7 @@ export interface AdminFilterField {
 })
 export class AdminFilterBar {
   fields = input<AdminFilterField[]>([]);
-  values = input.required<Record<string, string>>();
+  values = input.required<Record<string, string | undefined>>();
   valuesChange = output<Record<string, string>>();
 
   readonly hasPrice = computed(() => this.fields().some((f) => f.key === 'priceMin'));
@@ -79,11 +79,21 @@ export class AdminFilterBar {
   });
 
   set(key: string, value: string): void {
-    this.valuesChange.emit({ ...this.values(), [key]: value });
+    this.emitValues({ [key]: value });
   }
 
   setPrice(range: { priceMin: string; priceMax: string }): void {
-    this.valuesChange.emit({ ...this.values(), priceMin: range.priceMin, priceMax: range.priceMax });
+    this.emitValues({ priceMin: range.priceMin, priceMax: range.priceMax });
+  }
+
+  /** Junta los valores actuales con los cambios y quita los undefined antes de emitir. */
+  private emitValues(changes: Record<string, string>): void {
+    const merged = { ...this.values(), ...changes };
+    const clean: Record<string, string> = {};
+    for (const [key, value] of Object.entries(merged)) {
+      if (value !== undefined) clean[key] = value;
+    }
+    this.valuesChange.emit(clean);
   }
 
   /** Todos -> Sí -> No -> Todos */

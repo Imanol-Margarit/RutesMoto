@@ -494,3 +494,32 @@ Todo exige sesión (cookie `access_token`). El usuario sale de la sesión.
 - `POST .../wishlist/no-existe` → **404**.
 - `DELETE {{baseUrl}}/api/wishlist/{{slug}}` → **200**. Repetir → **404**.
 - `GET {{baseUrl}}/api/shop/routes/{{slug}}` → el detalle incluye `wishlistCount` (cuántos usuarios la tienen guardada).
+
+## 15. Carrito
+
+Todo exige sesión (cookie `access_token`). El carrito sale de la sesión; el body nunca lleva precios (los calcula el backend).
+Coge un `{{departureId}}` de `GET {{baseUrl}}/api/shop/routes/{{slug}}/departures`.
+
+Cabeceras:
+- `POST /items` exige `Idempotency-Key` (8–100 letras, números, `-` o `_`; p. ej. `{{$guid}}` de Postman).
+- `PUT /items/:id`, `DELETE /items/:id` y `DELETE /clear` exigen `If-Match` con la versión del carrito (`data.version` de la última respuesta). Guárdala como `{{cartVersion}}`.
+
+- Sin sesión, `GET {{baseUrl}}/api/cart` → **401**.
+- `GET {{baseUrl}}/api/cart` → **200** con `{ _id, status, version, items, summary: { lines, totalItems, total, currency, unavailableItems } }` (vacío y `version: 0` si no hay carrito).
+- `POST {{baseUrl}}/api/cart/items` con `Idempotency-Key: clave-1` y `{ "departureId": "{{departureId}}", "quantity": 2 }` → **201**. Guarda `data.items[0]._id` como `{{cartItemId}}` y `data.version`.
+- `quantity` mayor que las plazas libres → **409** ("Solo quedan X plazas").
+- `departureId` inexistente, pasada o cancelada → **404**. Campo extra (p. ej. `"price": 1`) → **400**.
+
+### Idempotencia
+- Repetir el mismo POST **con la misma** `Idempotency-Key: clave-1` → **201** igual que la primera vez, con la cabecera `Idempotent-Replayed: true`. La cantidad **sigue en 2** (no se ha vuelto a sumar).
+- Misma clave con otro body (p. ej. `quantity: 3`) → **422**.
+- Sin cabecera `Idempotency-Key` → **400**.
+- Mismo POST con **otra** clave (`clave-2`) → **200**: no duplica la línea, la cantidad pasa a 4.
+
+### Concurrencia (versión del carrito)
+- `PUT {{baseUrl}}/api/cart/items/{{cartItemId}}` con `If-Match: {{cartVersion}}` y `{ "quantity": 1 }` → **200**, totales recalculados y `version` + 1.
+- Repetir el PUT con la **misma** versión (ya antigua) → **409** ("Tu carrito ha cambiado..."): simula otra pestaña.
+- Sin `If-Match` → **428**. `If-Match: abc` → **400**.
+- `PUT` con `{ "departureId": "<otra salida de la misma ruta>" }` → **200** (cambio de fecha). Salida de otra ruta → **400**.
+- `DELETE {{baseUrl}}/api/cart/items/{{cartItemId}}` con la versión actual → **200**. Repetir con la nueva versión → **404**.
+- `DELETE {{baseUrl}}/api/cart/clear` con la versión actual → **200** con el carrito vacío.

@@ -9,7 +9,7 @@
 --   id UUID, created_at, updated_at, deleted_at (soft delete),
 --   is_active (on/off), status (estado propio), slug (URL amigable).
 -- Tablas: roles, users, hosts, categories, locations,
---         rutas, rutas_images, departures, comments, wishlists
+--         rutas, rutas_images, departures, comments, wishlists, carts, cart_items, idempotency_keys
 -- =====================================================
 
 -- EXTENSION PARA UUID
@@ -506,6 +506,117 @@ CREATE INDEX idx_wishlists_ruta ON wishlists (ruta_id);
 CREATE UNIQUE INDEX uq_wishlists_user_ruta
     ON wishlists (user_id, ruta_id)
     WHERE deleted_at IS NULL;
+
+-- =====================================================
+-- CARTS (carrito de cada usuario, separado de los futuros orders)
+-- Un usuario solo tiene un carrito 'active'. En el checkout futuro pasará
+-- a 'converted' (carrito -> order + order_items -> payment -> bookings).
+-- =====================================================
+CREATE TABLE carts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    user_id UUID NOT NULL,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'active',
+
+    -- Bloqueo optimista: sube en 1 con cada cambio del carrito. El cliente envía la
+    -- versión que está viendo (If-Match) y, si no coincide, el cambio se rechaza con 409.
+    version INTEGER NOT NULL DEFAULT 1,
+
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP NULL,
+
+    CONSTRAINT carts_version_check
+        CHECK (version > 0),
+
+    CONSTRAINT carts_status_check
+        CHECK (status IN ('active', 'converted', 'abandoned')),
+
+    CONSTRAINT fk_carts_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX uq_carts_user_active
+    ON carts (user_id)
+    WHERE status = 'active' AND deleted_at IS NULL;
+
+-- =====================================================
+-- CART ITEMS (una salida concreta -departure- con su número de plazas)
+-- El precio NO se guarda: se lee siempre de la salida y lo calcula el backend.
+-- Una salida solo puede estar una vez (viva) en cada carrito: si se repite, se suma la cantidad.
+-- =====================================================
+CREATE TABLE cart_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    cart_id UUID NOT NULL,
+    departure_id UUID NOT NULL,
+
+    quantity INTEGER NOT NULL DEFAULT 1,
+
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP NULL,
+
+    CONSTRAINT cart_items_quantity_check
+        CHECK (quantity > 0),
+
+    CONSTRAINT fk_cart_items_cart
+        FOREIGN KEY (cart_id)
+        REFERENCES carts(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_cart_items_departure
+        FOREIGN KEY (departure_id)
+        REFERENCES departures(id)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX idx_cart_items_cart ON cart_items (cart_id, created_at) WHERE deleted_at IS NULL;
+CREATE INDEX idx_cart_items_departure ON cart_items (departure_id);
+
+CREATE UNIQUE INDEX uq_cart_items_cart_departure
+    ON cart_items (cart_id, departure_id)
+    WHERE deleted_at IS NULL;
+
+-- =====================================================
+-- IDEMPOTENCY KEYS (evitan aplicar dos veces la misma petición)
+-- El cliente envía una cabecera Idempotency-Key única por acción. La primera vez se
+-- ejecuta y se guarda la respuesta; si llega otra vez la misma clave, se devuelve la
+-- respuesta guardada sin repetir la operación. Caducan a las 24 h.
+-- =====================================================
+CREATE TABLE idempotency_keys (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    user_id UUID NOT NULL,
+
+    idempotency_key VARCHAR(100) NOT NULL,
+    endpoint VARCHAR(200) NOT NULL,
+    request_hash CHAR(64) NOT NULL,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'processing',
+    status_code INTEGER NULL,
+    response_body JSONB NULL,
+
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '24 hours'),
+
+    CONSTRAINT idempotency_keys_status_check
+        CHECK (status IN ('processing', 'completed')),
+
+    CONSTRAINT uq_idempotency_keys_user_key
+        UNIQUE (user_id, idempotency_key),
+
+    CONSTRAINT fk_idempotency_keys_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX idx_idempotency_keys_expires ON idempotency_keys (expires_at);
 
 -- Índices de la tienda pública: filtros del catálogo, búsqueda por slug y salidas próximas.
 CREATE INDEX IF NOT EXISTS idx_rutas_catalogue ON rutas (status, is_active) WHERE deleted_at IS NULL;

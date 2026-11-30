@@ -17,6 +17,7 @@ import profileRoutes from "./routes/profile.routes.js";
 import shopRoutes from "./routes/shop.routes.js";
 import commentRoutes from "./routes/comment.routes.js";
 import wishlistRoutes from "./routes/wishlist.routes.js";
+import cartRoutes from "./routes/cart.routes.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
 
 const app = express();
@@ -61,6 +62,7 @@ app.use("/api/profile", profileRoutes);
 app.use("/api/shop", shopRoutes);
 app.use("/api/comments", commentRoutes);
 app.use("/api/wishlist", wishlistRoutes);
+app.use("/api/cart", cartRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

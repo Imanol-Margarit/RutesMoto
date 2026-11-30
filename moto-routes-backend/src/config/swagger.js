@@ -19,13 +19,32 @@ const definition = {
     { name: "Usuarios", description: "Cuentas de usuario, con rol y contraseña" },
     { name: "Roles", description: "Roles de usuario" },
     { name: "Comentarios", description: "Opiniones y valoraciones de los usuarios sobre una ruta" },
-    { name: "Lista de deseos", description: "Rutas guardadas por el usuario logueado" }
+    { name: "Lista de deseos", description: "Rutas guardadas por el usuario logueado" },
+    { name: "Carrito", description: "Carrito del usuario logueado: salidas concretas y plazas" }
   ],
   components: {
     securitySchemes: {
       cookieAuth: { type: "apiKey", in: "cookie", name: "access_token" }
     },
     schemas: {
+      CartItemInput: {
+        type: "object",
+        required: ["departureId"],
+        additionalProperties: false,
+        properties: {
+          departureId: { type: "string", format: "uuid" },
+          quantity: { type: "integer", minimum: 1, maximum: 20, default: 1, example: 2 }
+        }
+      },
+      CartItemUpdate: {
+        type: "object",
+        additionalProperties: false,
+        description: "Al menos un campo. departureId debe ser otra salida de la misma ruta.",
+        properties: {
+          departureId: { type: "string", format: "uuid" },
+          quantity: { type: "integer", minimum: 1, maximum: 20, example: 3 }
+        }
+      },
       CommentInput: {
         type: "object",
         required: ["rating", "content"],
@@ -344,6 +363,15 @@ const definition = {
       }
     },
     parameters: {
+      IfMatch: {
+        name: "If-Match", in: "header", required: true, schema: { type: "string", example: "3" },
+        description: "Versión del carrito que estás viendo (data.version). Si no coincide, 409."
+      },
+      IdempotencyKey: {
+        name: "Idempotency-Key", in: "header", required: true,
+        schema: { type: "string", minLength: 8, maxLength: 100, example: "3f1c2a9e-7b4d-4e8a-9c1f-2d5e6a7b8c9d" },
+        description: "Clave única por acción. Si se repite, se devuelve la respuesta guardada sin repetir la operación."
+      },
       HostId: { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "Id del guía" },
       CategoryId: { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "Id de la categoría" },
       LocationId: { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" }, description: "Id de la localización" },

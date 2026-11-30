@@ -4,6 +4,8 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 type QueryParams = Record<string, string | number | boolean>;
+/** Cabeceras extra de una petición (p. ej. If-Match o Idempotency-Key). */
+export type ApiHeaders = Record<string, string>;
 
 /**
  * Único punto de acceso a HttpClient. Cada método devuelve una Promise,
@@ -22,34 +24,34 @@ export class ApiService {
     );
   }
 
-  post<T>(path: string, body: unknown): Promise<T> {
+  post<T>(path: string, body: unknown, headers?: ApiHeaders): Promise<T> {
     return firstValueFrom(
       this.http
-        .post<T>(this.url(path), body, { withCredentials: true })
+        .post<T>(this.url(path), body, { headers, withCredentials: true })
         .pipe(timeout(environment.apiTimeoutMs))
     );
   }
 
-  patch<T>(path: string, body: unknown): Promise<T> {
+  patch<T>(path: string, body: unknown, headers?: ApiHeaders): Promise<T> {
     return firstValueFrom(
       this.http
-        .patch<T>(this.url(path), body, { withCredentials: true })
+        .patch<T>(this.url(path), body, { headers, withCredentials: true })
         .pipe(timeout(environment.apiTimeoutMs))
     );
   }
 
-  put<T>(path: string, body: unknown): Promise<T> {
+  put<T>(path: string, body: unknown, headers?: ApiHeaders): Promise<T> {
     return firstValueFrom(
       this.http
-        .put<T>(this.url(path), body, { withCredentials: true })
+        .put<T>(this.url(path), body, { headers, withCredentials: true })
         .pipe(timeout(environment.apiTimeoutMs))
     );
   }
 
-  delete<T>(path: string): Promise<T> {
+  delete<T>(path: string, headers?: ApiHeaders): Promise<T> {
     return firstValueFrom(
       this.http
-        .delete<T>(this.url(path), { withCredentials: true })
+        .delete<T>(this.url(path), { headers, withCredentials: true })
         .pipe(timeout(environment.apiTimeoutMs))
     );
   }

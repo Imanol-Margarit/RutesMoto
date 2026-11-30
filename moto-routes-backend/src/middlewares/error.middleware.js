@@ -14,7 +14,11 @@ const CONSTRAINT_MESSAGES = {
   departures_booked_check: "Las plazas reservadas no pueden superar la capacidad",
   uq_comments_ruta_user: "Ya has comentado esta ruta: edita tu comentario",
   comments_rating_check: "La valoración debe estar entre 1 y 5",
-  uq_wishlists_user_ruta: "Esa ruta ya está en tu lista de deseos"
+  uq_wishlists_user_ruta: "Esa ruta ya está en tu lista de deseos",
+  uq_carts_user_active: "Ya tienes un carrito activo",
+  uq_cart_items_cart_departure: "Esa salida ya está en tu carrito",
+  cart_items_quantity_check: "La cantidad debe ser mayor que 0",
+  uq_idempotency_keys_user_key: "Esa clave de idempotencia ya se ha usado"
 };
 
 /** Traduce los errores de PostgreSQL a respuestas HTTP en español. */
@@ -30,6 +34,9 @@ function mapDatabaseError(error) {
       return { status: 400, message: "Falta un campo obligatorio" };
     case "23514": // check_violation
       return { status: 400, message: CONSTRAINT_MESSAGES[error.constraint] ?? "Los datos no cumplen una regla de la base de datos" };
+    case "40P01": // deadlock_detected
+    case "40001": // serialization_failure
+      return { status: 409, message: "Otra operación estaba modificando los mismos datos. Inténtalo de nuevo" };
     case "22P02": // invalid_text_representation
     case "22007": // invalid_datetime_format
     case "22008": // datetime_field_overflow

@@ -20,7 +20,10 @@ const definition = {
     { name: "Roles", description: "Roles de usuario" },
     { name: "Comentarios", description: "Opiniones y valoraciones de los usuarios sobre una ruta" },
     { name: "Lista de deseos", description: "Rutas guardadas por el usuario logueado" },
-    { name: "Carrito", description: "Carrito del usuario logueado: salidas concretas y plazas" }
+    { name: "Carrito", description: "Carrito del usuario logueado: salidas concretas y plazas" },
+    { name: "Checkout", description: "Compra del carrito: pedido, líneas, pago (simulado) y reservas" },
+    { name: "Reservas", description: "Reservas (tickets) generadas en el checkout" },
+    { name: "Pagos", description: "Pago de un pedido con Stripe (PaymentIntents). Solo rol user" }
   ],
   components: {
     securitySchemes: {
@@ -112,6 +115,7 @@ const definition = {
           endDatetime: { type: "string", format: "date-time" },
           capacity: { type: "integer", example: 12 },
           bookedParticipants: { type: "integer", example: 3 },
+          reservedParticipants: { type: "integer", example: 1, description: "Apartadas por checkouts pendientes de pago" },
           price: { type: "number", example: 45 },
           status: { type: "string", enum: ["scheduled", "full", "cancelled", "completed"] },
           isActive: { type: "boolean" },

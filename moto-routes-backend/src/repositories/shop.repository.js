@@ -116,11 +116,12 @@ export const shopRepository = {
   async findAvailableDepartures(routeId) {
     const { rows } = await pool.query(
       `SELECT id AS "_id", start_datetime AS "startDatetime", end_datetime AS "endDatetime",
-              capacity, booked_participants AS "bookedParticipants", price
+              capacity, booked_participants AS "bookedParticipants",
+              reserved_participants AS "reservedParticipants", price
        FROM departures
        WHERE ruta_id = $1 AND deleted_at IS NULL AND is_active = TRUE
          AND status = 'scheduled' AND start_datetime > NOW()
-         AND booked_participants < capacity
+         AND booked_participants + reserved_participants < capacity
        ORDER BY start_datetime ASC`,
       [routeId]
     );

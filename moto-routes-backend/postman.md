@@ -523,3 +523,42 @@ Cabeceras:
 - `PUT` con `{ "departureId": "<otra salida de la misma ruta>" }` → **200** (cambio de fecha). Salida de otra ruta → **400**.
 - `DELETE {{baseUrl}}/api/cart/items/{{cartItemId}}` con la versión actual → **200**. Repetir con la nueva versión → **404**.
 - `DELETE {{baseUrl}}/api/cart/clear` con la versión actual → **200** con el carrito vacío.
+
+## 16. Checkout, pago y reservas
+Libres = `capacity - bookedParticipants - reservedParticipants`. El checkout aparta plazas; el pago las confirma; si no se paga en `PAYMENT_HOLD_MINUTES` (15 por defecto), caducan.
+
+### Checkout (aparta plazas)
+- `POST {{baseUrl}}/api/checkout` (con sesión) exige `If-Match: {{cartVersion}}` e `Idempotency-Key`. Body opcional: `{ "paymentMethod": "card" }` (solo tarjeta). Pedidos de menos de 0,50 € → 422 (mínimo de Stripe).
+- Con productos en el carrito → **201** con `{ _id, orderNumber, status: "pending", totalAmount, expiresAt, payment: { status: "pending" }, items[] }`. Guarda `data._id` como `{{orderId}}`.
+- `GET {{baseUrl}}/api/departures/{{departureId}}` → `reservedParticipants` ha subido. `GET {{baseUrl}}/api/bookings/me` → reservas `pending_payment`.
+- Misma `Idempotency-Key` y body → **201** repetido con `Idempotent-Replayed: true` (no crea otro pedido ni aparta más plazas).
+- Carrito vacío → **400**. Versión antigua → **409**. Sin `If-Match` → **428**.
+- Sin plazas: pon en el carrito más plazas de las que quedan (o haz que otro usuario aparte las últimas) → **409** "Solo quedan N plazas…" y no se crea nada.
+
+### Pago con Stripe (modo test, solo rol `user`)
+Necesita `STRIPE_SECRET_KEY=sk_test_...` en el `.env` (sin ella → **503**). El cobro con tarjeta se hace desde el frontend (Payment Element); con Postman se prueban los endpoints y los errores.
+- `POST {{baseUrl}}/api/payments/{{orderId}}/intent` → **200** `{ clientSecret, intentStatus: "requires_payment_method", order }`. Repetirlo → **mismo** `clientSecret` (un único PaymentIntent por pedido; en la BD, `payments.stripe_payment_intent_id` no cambia).
+- Como `admin@` o `lucia@` → **403**. Pedido de otro usuario → **404**.
+- `POST {{baseUrl}}/api/payments/{{orderId}}/confirm` con `Idempotency-Key` **sin haber pagado** → **402** "El pago no se ha completado…" (el pedido sigue pendiente).
+- Pagar desde la web con `4242 4242 4242 4242` (cualquier fecha futura y CVC) → el frontend llama a `/confirm` → **200**: pedido `paid`, pago `paid` con `transactionRef = pi_...`, reservas `confirmed`, plazas vendidas.
+- Repetir `/confirm` → **200** "Este pedido ya estaba pagado" (no suma plazas otra vez). `/intent` de un pedido pagado → `intentStatus: "succeeded"`, `clientSecret: null`.
+- Tarjeta rechazada `4000 0000 0000 0002` o sin fondos `4000 0000 0000 9995` → error de Stripe en la web; el pedido sigue pendiente y se puede reintentar.
+- 3D Secure `4000 0025 0000 3155` → ventana de verificación; al volver, `/shop/checkout?order=<id>` confirma solo.
+- Devolución automática: con `PAYMENT_HOLD_MINUTES=1`, prepara el pago, espera a que caduque el pedido y paga justo después → **409** "…Te hemos devuelto el importe cobrado"; pago `refunded` y la devolución aparece en el panel de Stripe.
+- Al caducar un pedido con PaymentIntent sin pagar, la tarea lo cancela en Stripe (`canceled`).
+
+### Caducidad
+- Arranca el backend con `PAYMENT_HOLD_MINUTES=1`, haz un checkout y espera ~2 min: la reserva pasa a `expired`, el pedido a `cancelled`, el pago a `failed` y `reservedParticipants` vuelve a bajar.
+- Pagar un pedido caducado → **409** "El plazo de pago ha caducado…".
+
+### Integridad de las salidas (panel)
+- Con una salida que tenga plazas vendidas o pendientes de pago (`bookedParticipants` o `reservedParticipants` > 0):
+  - `DELETE {{baseUrl}}/api/departures/{{departureId}}` → **409** "La salida tiene N plazas vendidas y M pendientes de pago…".
+  - `PATCH {{baseUrl}}/api/departures/{{departureId}}/status` con `{ "status": "cancelled" }` → **409** (lo mismo con `PATCH /:id`).
+  - `PATCH {{baseUrl}}/api/departures/{{departureId}}/deactivate` → **200**: deja de venderse, las reservas siguen válidas.
+  - `PATCH /:id` con `capacity` menor que vendidas + apartadas → **400**.
+- Sin plazas ocupadas, borrar o cancelar → **200**. Id inexistente → **404**.
+
+### Reservas
+- `GET {{baseUrl}}/api/bookings/me` → **200** con mis reservas (estado, `expiresAt`, ruta, salida, pedido).
+- `GET {{baseUrl}}/api/bookings?search=&status=confirmed` como `admin@` o `lucia@` → **200** con todas las reservas y el cliente. Como `marcos@` → **403**.

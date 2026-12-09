@@ -5,12 +5,12 @@ Backend del agente de IA de Moto Routes. Es un proyecto **separado** de la API p
 - **Express 5** (ES Modules), sin base de datos.
 - **Groq** como modelo de IA (API compatible con OpenAI, se llama con `fetch`, sin SDK).
 - **Open-Meteo** para el clima (gratis, sin registro).
-- Los datos de rutas los pide a la **API principal** (`/api/shop`), por HTTP.
+- Los datos de rutas y comentarios los pide a la **API principal** (`/api/shop` y `/api/comments`), por HTTP.
 
 ```
 Angular ──► moto-routes-ai (3001) ──► Groq
                     │
-                    ├──► moto-routes-backend (3000) /api/shop
+                    ├──► moto-routes-backend (3000) /api/shop, /api/comments
                     └──► Open-Meteo
 ```
 
@@ -60,14 +60,16 @@ src/
     tools.js               Herramientas que puede usar la IA y su implementación
   clients/
     groq.client.js         Llamada a Groq (/chat/completions)
-    moto-routes.client.js  Llamada a la API principal (/shop)
+    moto-routes.client.js  Llamada a la API principal (/shop y /comments)
     weather.client.js      Open-Meteo: geocoding y previsión
   config/env.js            Variables de entorno
   controllers/             Reciben la petición y responden
   middlewares/             Validación y errores
   routes/                  Rutas HTTP
   schemas/                 Validación Zod
-  services/agent.service.js  Bucle del agente
+  services/
+    agent.service.js              Bucle del agente
+    comments-summary.service.js   Resumen de comentarios con caché
   utils/                   AppError, respond, fetch con timeout
   app.js / server.js
 ```
@@ -155,6 +157,16 @@ Errores:
 | 504 | Groq ha tardado demasiado |
 
 Si la API principal está apagada, el chat sigue respondiendo, pero dirá que no puede consultar las rutas.
+
+### GET `/api/agent/comments/:slug/summary`
+
+Público. Resume con Groq los comentarios de una ruta (los pide a `GET /comments/route/:slug` de la API principal;
+como máximo 40 comentarios de 500 caracteres). El resultado se guarda en una **caché en memoria** por ruta,
+que se invalida cuando cambia el número de comentarios o el último `updatedAt`.
+
+Desde Angular (vía gateway): `GET http://localhost:4000/api/ia/agent/comments/:slug/summary`.
+Respuesta: `{ summary, count, average }` (`summary: null` si la ruta no tiene comentarios). 404 si la ruta no existe.
+Lo usa el botón "Resumir con IA" del detalle de la ruta.
 
 ## Probar con Postman
 

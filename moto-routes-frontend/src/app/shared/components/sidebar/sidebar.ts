@@ -32,6 +32,7 @@ import { BrandLogo } from '../brand-logo/brand-logo';
             <ul class="space-y-1">
               <li><a routerLink="/routes" routerLinkActive="nav-link-active" (click)="closed.emit()" class="nav-link block">Rutas</a></li>
               <li><a routerLink="/departures" routerLinkActive="nav-link-active" (click)="closed.emit()" class="nav-link block">Salidas</a></li>
+              <li><a routerLink="/bookings" routerLinkActive="nav-link-active" (click)="closed.emit()" class="nav-link block">Reservas</a></li>
               <li><a routerLink="/hosts" routerLinkActive="nav-link-active" (click)="closed.emit()" class="nav-link block">Guías</a></li>
               <li><a routerLink="/categories" routerLinkActive="nav-link-active" (click)="closed.emit()" class="nav-link block">Categorías</a></li>
               <li><a routerLink="/locations" routerLinkActive="nav-link-active" (click)="closed.emit()" class="nav-link block">Localizaciones</a></li>

@@ -72,7 +72,7 @@ por eso el gateway **no** usa `express.json()`.
 Una entrada más en `src/config/services.js`, antes de la de `/api`:
 
 ```js
-{ name: "Pagos", prefix: "/api/pagos", target: "http://localhost:3002", targetPrefix: "/api", healthPath: "/api/health" },
+{ name: "Notificaciones", prefix: "/api/notificaciones", target: "http://localhost:3002", targetPrefix: "/api", healthPath: "/api/health" },
 ```
 
 ## Probar

@@ -243,6 +243,9 @@ CREATE TABLE departures (
     booked_participants INTEGER NOT NULL DEFAULT 0
         CHECK (booked_participants >= 0),
 
+    -- Plazas apartadas por checkouts pendientes de pago (se liberan al pagar o al caducar).
+    reserved_participants INTEGER NOT NULL DEFAULT 0,
+
     price NUMERIC(10,2) NOT NULL DEFAULT 0
         CHECK (price >= 0),
 
@@ -263,6 +266,13 @@ CREATE TABLE departures (
 
     CONSTRAINT chk_departure_seats
         CHECK (booked_participants <= capacity),
+
+    CONSTRAINT chk_departure_reserved
+        CHECK (reserved_participants >= 0),
+
+    -- Última barrera contra el overbooking: vendidas + apartadas nunca superan la capacidad.
+    CONSTRAINT chk_departure_availability
+        CHECK (booked_participants + reserved_participants <= capacity),
 
     CONSTRAINT fk_departures_ruta
         FOREIGN KEY (ruta_id)
@@ -617,6 +627,203 @@ CREATE TABLE idempotency_keys (
 );
 
 CREATE INDEX idx_idempotency_keys_expires ON idempotency_keys (expires_at);
+
+-- =====================================================
+-- CHECKOUT: carrito -> order -> order_items -> payment -> bookings
+-- El checkout aparta las plazas (departures.reserved_participants) y deja todo pendiente;
+-- al confirmar el pago pasan a booked_participants; si caduca, se liberan.
+-- =====================================================
+
+-- ORDERS (un pedido por carrito convertido)
+CREATE TABLE orders (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    order_number VARCHAR(30) NOT NULL,
+
+    user_id UUID NOT NULL,
+    cart_id UUID NULL,
+
+    total_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+    currency CHAR(3) NOT NULL DEFAULT 'EUR',
+
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP NULL,
+
+    CONSTRAINT orders_order_number_key
+        UNIQUE (order_number),
+
+    -- Un carrito solo se puede convertir en un pedido (evita el doble checkout).
+    CONSTRAINT uq_orders_cart
+        UNIQUE (cart_id),
+
+    CONSTRAINT orders_total_check
+        CHECK (total_amount >= 0),
+
+    CONSTRAINT orders_status_check
+        CHECK (status IN ('pending', 'paid', 'cancelled')),
+
+    CONSTRAINT fk_orders_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_orders_cart
+        FOREIGN KEY (cart_id)
+        REFERENCES carts(id)
+        ON DELETE SET NULL
+);
+
+CREATE INDEX idx_orders_user ON orders (user_id, created_at DESC) WHERE deleted_at IS NULL;
+
+-- ORDER ITEMS (copia de cada línea del carrito con el precio del momento de la compra)
+CREATE TABLE order_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    order_id UUID NOT NULL,
+    departure_id UUID NOT NULL,
+
+    quantity INTEGER NOT NULL,
+    unit_price NUMERIC(10,2) NOT NULL,
+    subtotal NUMERIC(10,2) NOT NULL,
+
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP NULL,
+
+    CONSTRAINT order_items_quantity_check
+        CHECK (quantity > 0),
+
+    CONSTRAINT order_items_price_check
+        CHECK (unit_price >= 0 AND subtotal >= 0),
+
+    CONSTRAINT fk_order_items_order
+        FOREIGN KEY (order_id)
+        REFERENCES orders(id)
+        ON DELETE CASCADE,
+
+    -- RESTRICT: una salida con ventas no se puede borrar físicamente (se conserva el histórico).
+    CONSTRAINT fk_order_items_departure
+        FOREIGN KEY (departure_id)
+        REFERENCES departures(id)
+        ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_order_items_order ON order_items (order_id);
+CREATE INDEX idx_order_items_departure ON order_items (departure_id);
+
+-- PAYMENTS (pago de un pedido). Stripe es solo la pasarela: un único PaymentIntent por pedido
+-- (stripe_payment_intent_id) creado con una clave de idempotencia guardada aquí (idempotency_key).
+-- El estado lo decide siempre el backend.
+CREATE TABLE payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    order_id UUID NOT NULL,
+
+    amount NUMERIC(10,2) NOT NULL,
+    currency CHAR(3) NOT NULL DEFAULT 'EUR',
+
+    method VARCHAR(20) NOT NULL DEFAULT 'card',
+    provider VARCHAR(30) NOT NULL DEFAULT 'stripe',
+    transaction_ref VARCHAR(100) NULL,
+
+    -- PaymentIntent de Stripe del pedido y clave de idempotencia con la que se creó.
+    stripe_payment_intent_id VARCHAR(100) NULL,
+    idempotency_key VARCHAR(100) NULL,
+    error_message VARCHAR(500) NULL,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    paid_at TIMESTAMP NULL,
+
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP NULL,
+
+    CONSTRAINT payments_amount_check
+        CHECK (amount >= 0),
+
+    CONSTRAINT payments_method_check
+        CHECK (method IN ('card')),
+
+    CONSTRAINT payments_status_check
+        CHECK (status IN ('pending', 'paid', 'failed', 'refunded')),
+
+    CONSTRAINT fk_payments_order
+        FOREIGN KEY (order_id)
+        REFERENCES orders(id)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX idx_payments_order ON payments (order_id);
+
+-- Un PaymentIntent solo puede estar enlazado a un pago.
+CREATE UNIQUE INDEX uq_payments_stripe_intent
+    ON payments (stripe_payment_intent_id)
+    WHERE stripe_payment_intent_id IS NOT NULL;
+
+-- BOOKINGS (reserva/ticket: una por cada línea del pedido, con su localizador)
+CREATE TABLE bookings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    booking_code VARCHAR(20) NOT NULL,
+
+    order_id UUID NOT NULL,
+    order_item_id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    departure_id UUID NOT NULL,
+
+    quantity INTEGER NOT NULL,
+    amount NUMERIC(10,2) NOT NULL,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'pending_payment',
+
+    -- Plazo para pagar una reserva 'pending_payment'; pasado, caduca y libera las plazas.
+    expires_at TIMESTAMPTZ NULL,
+
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP NULL,
+
+    CONSTRAINT bookings_booking_code_key
+        UNIQUE (booking_code),
+
+    CONSTRAINT bookings_quantity_check
+        CHECK (quantity > 0),
+
+    CONSTRAINT bookings_amount_check
+        CHECK (amount >= 0),
+
+    CONSTRAINT bookings_status_check
+        CHECK (status IN ('pending_payment', 'confirmed', 'expired', 'cancelled', 'completed')),
+
+    CONSTRAINT fk_bookings_order
+        FOREIGN KEY (order_id)
+        REFERENCES orders(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_bookings_order_item
+        FOREIGN KEY (order_item_id)
+        REFERENCES order_items(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_bookings_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_bookings_departure
+        FOREIGN KEY (departure_id)
+        REFERENCES departures(id)
+        ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_bookings_user ON bookings (user_id, created_at DESC) WHERE deleted_at IS NULL;
+CREATE INDEX idx_bookings_departure ON bookings (departure_id);
+CREATE INDEX idx_bookings_order ON bookings (order_id);
+-- Tarea de caducidad: reservas pendientes con el plazo vencido.
+CREATE INDEX idx_bookings_pending_expires ON bookings (expires_at) WHERE status = 'pending_payment';
 
 -- Índices de la tienda pública: filtros del catálogo, búsqueda por slug y salidas próximas.
 CREATE INDEX IF NOT EXISTS idx_rutas_catalogue ON rutas (status, is_active) WHERE deleted_at IS NULL;

@@ -105,7 +105,7 @@ export const shopService = {
     return departures.map((departure) => ({
       ...departure,
       price: Number(departure.price),
-      seatsLeft: departure.capacity - departure.bookedParticipants,
+      seatsLeft: departure.capacity - departure.bookedParticipants - departure.reservedParticipants,
     }));
   },
 
@@ -128,7 +128,7 @@ export const shopService = {
       departures: departures.map((departure) => ({
         ...departure,
         price: Number(departure.price),
-        seatsLeft: departure.capacity - departure.bookedParticipants,
+        seatsLeft: departure.capacity - departure.bookedParticipants - departure.reservedParticipants,
       })),
     };
   },

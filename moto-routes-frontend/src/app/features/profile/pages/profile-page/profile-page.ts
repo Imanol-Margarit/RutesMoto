@@ -4,17 +4,18 @@ import { AuthStore } from '../../../../auth/auth.store';
 import { AlertService } from '../../../../core/services/alert.service';
 import { ProfileService } from '../../../../core/services/profile.service';
 import { ProfileResponse, ProfileUser } from '../../../../core/models/profile.model';
+import { MyBookings } from '../../components/my-bookings/my-bookings';
 
 @Component({
   selector: 'app-profile-page',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, MyBookings],
   template: `
     <section class="page">
       <header class="page-header">
         <div>
           <p class="page-eyebrow">Mi cuenta</p>
           <h1 class="page-title">Perfil</h1>
-          <p class="page-subtitle">Datos personales y de contacto.</p>
+          <p class="page-subtitle">Datos personales, de contacto y tus reservas.</p>
         </div>
 
         <div class="card flex items-center gap-4 !px-4 !py-3">
@@ -126,6 +127,8 @@ import { ProfileResponse, ProfileUser } from '../../../../core/models/profile.mo
             </div>
           </div>
         </div>
+
+        <app-my-bookings class="mt-6 block" />
       }
     </section>
   `

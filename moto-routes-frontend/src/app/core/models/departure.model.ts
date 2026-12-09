@@ -29,6 +29,8 @@ export interface Departure {
   endDatetime: string;
   capacity: number;
   bookedParticipants: number;
+  /** Apartadas por checkouts pendientes de pago (solo lectura: las gestiona el backend). */
+  reservedParticipants: number;
   price: number;
   status: DepartureStatus;
   isActive: boolean;

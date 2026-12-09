@@ -3,7 +3,7 @@ import { cartItemModel, cartModel } from "../models/cart.model.js";
 import { BASE_CONDITIONS, BASE_FROM } from "./shop.repository.js";
 
 // Una salida se puede reservar si está programada, activa, no borrada, es futura y su ruta sigue visible en la tienda.
-const BOOKABLE_DEPARTURE = `
+export const BOOKABLE_DEPARTURE = `
   d.deleted_at IS NULL AND d.is_active = TRUE AND d.status = 'scheduled' AND d.start_datetime > NOW()
 `;
 
@@ -55,6 +55,7 @@ export const cartRepository = {
       `SELECT ci.id AS "_id", ci.quantity, ci.created_at AS "addedAt",
               d.id AS "departureId", d.start_datetime AS "startDatetime", d.end_datetime AS "endDatetime",
               d.price, d.capacity, d.booked_participants AS "bookedParticipants",
+              d.reserved_participants AS "reservedParticipants",
               r.id AS "routeId", r.title AS "routeTitle", r.slug AS "routeSlug",
               img.image_url AS "imageUrl", img.alt_text AS "imageAlt",
               (${BOOKABLE_DEPARTURE} AND ${BASE_CONDITIONS.join(" AND ")}) AS bookable
@@ -102,7 +103,7 @@ export const cartRepository = {
   async findBookableDeparture(departureId, client = pool) {
     const { rows } = await client.query(
       `SELECT d.id AS "_id", d.ruta_id AS "routeId", d.price,
-              (d.capacity - d.booked_participants)::int AS "seatsLeft"
+              (d.capacity - d.booked_participants - d.reserved_participants)::int AS "seatsLeft"
        ${BASE_FROM}
        JOIN departures AS d ON d.ruta_id = r.id
        WHERE d.id = $1 AND ${BOOKABLE_DEPARTURE} AND ${BASE_CONDITIONS.join(" AND ")}
@@ -145,6 +146,14 @@ export const cartRepository = {
       [cartId, itemId]
     );
     return rowCount > 0;
+  },
+
+  /** Checkout: el carrito deja de ser el activo (ya es un pedido). */
+  async markConverted(cartId, client = pool) {
+    await client.query(
+      `UPDATE ${cartModel.table} SET status = 'converted', updated_at = NOW() WHERE id = $1`,
+      [cartId]
+    );
   },
 
   /** Vacía el carrito (soft delete de todas sus líneas). */

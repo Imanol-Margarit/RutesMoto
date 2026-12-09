@@ -1,11 +1,16 @@
 # Moto Routes — Frontend (Angular 20)
 
-Panel de administración para la API `moto-routes-api`: rutas, sus imágenes y las salidas programadas.
+Aplicación Angular de Moto Routes con dos partes:
+
+- **Tienda** (`/shop`, pública): catálogo de rutas, detalle con mapa, comentarios, wishlist, carrito, checkout con Stripe y chat con el agente IA.
+- **Panel** (con sesión de admin o host): rutas, salidas, guías, categorías, localizaciones, usuarios, roles y reservas.
+
+Standalone components, signals, control flow (`@if`, `@for`), Tailwind 4, SweetAlert2, Leaflet y `@stripe/stripe-js`.
 
 ## Requisitos
 
 - Node.js 20 o superior
-- La API en marcha en `http://localhost:3000` (ver el README del backend)
+- El gateway en marcha en `http://localhost:4000` (con el backend y la IA detrás; ver sus README)
 
 ## Arrancar
 
@@ -14,42 +19,63 @@ npm install
 npm start          # http://localhost:4200
 ```
 
-La URL de la API está en `src/environments/environment.development.ts`.
+Angular **solo habla con el gateway**. La configuración está en `src/environments/environment*.ts`:
+
+| Clave | Valor | Para qué |
+|---|---|---|
+| `apiUrl` | `http://localhost:4000/api` | API principal (vía gateway) |
+| `aiUrl` | `http://localhost:4000/api/ia` | Agente IA (vía gateway) |
+| `apiTimeoutMs` | `10000` | Tiempo máximo de cada petición |
+| `stripePublishableKey` | `pk_test_...` | Clave **publicable** de Stripe (la secreta solo va en el backend) |
 
 ## Estructura
 
 ```
 src/app/
-├── core/                  Piezas comunes a todo el proyecto
-│   ├── interceptors/      request, loading (barra de carga) y error (avisos)
-│   ├── models/            Tipos de la API: rutas, salidas, imágenes y respuestas
-│   ├── services/          ApiService (HttpClient con Promise), AlertService (SweetAlert2)...
-│   └── stores/            Estado de los listados con signals
-├── shared/components/     Componentes reutilizables: skeleton, error, empty state
-├── layouts/               main-layout y navbar
+├── auth/                  Login, registro, AuthService, AuthStore, guards (auth, admin, role) e interceptor de refresh
+├── core/
+│   ├── interceptors/      request, loading y error
+│   ├── models/            Tipos de la API (rutas, salidas, tienda, carrito, pedidos, reservas...)
+│   ├── services/          ApiService (HttpClient con Promise) y un servicio por recurso
+│   └── stores/            Estado con signals (listados, tienda, wishlist, carrito, pagos pendientes)
+├── shared/components/     navbar, sidebar, carrito, wishlist, campana de pagos pendientes, mapa, chat, filtros...
+├── layouts/               main-layout (panel) y shop-layout (tienda)
 ├── features/
-│   ├── routes/            Rutas de moto
-│   │   ├── components/    route-form (formulario reactivo), route-images (varias imágenes)
-│   │   ├── pages/         routes-list, route-create, route-edit
-│   │   └── routes.routes.ts
-│   └── departures/        Salidas de una ruta
-│       ├── components/    departure-form (formulario reactivo con select de ruta)
-│       ├── pages/         departures-list, departure-create, departure-edit
-│       └── departures.routes.ts
+│   ├── shop/              Tienda: home, listado, detalle, wishlist, carrito y checkout
+│   ├── profile/           Perfil y "Mis reservas"
+│   ├── bookings/          Panel: listado de reservas (solo lectura)
+│   ├── routes/            Panel: rutas e imágenes
+│   ├── departures/        Panel: salidas
+│   └── hosts/, categories/, locations/, users/, roles/
 └── app.routes.ts          Carga diferida (lazy) de cada feature
 ```
 
+## Rutas principales
+
+| Ruta | Qué es | Acceso |
+|---|---|---|
+| `/shop`, `/shop/rutas`, `/shop/rutas/:slug` | Tienda, listado y detalle | Público |
+| `/login`, `/register` | Sesión | Público |
+| `/shop/wishlist`, `/shop/cart`, `/shop/checkout` | Wishlist, carrito y pago | Con sesión |
+| `/profile` (`#reservas`) | Perfil y "Mis reservas" | Con sesión |
+| `/routes`, `/departures`, `/hosts`, `/categories`, `/locations`, `/users`, `/roles`, `/bookings` | Panel | Admin o host |
+
+## Compra
+
+1. **Carrito** (`CartStore` + `CartService`): envía `Idempotency-Key` al añadir e `If-Match` con la versión al cambiar o borrar líneas.
+2. **Checkout** (`/shop/checkout`): "Confirmar pedido" aparta las plazas y pone `?order=<id>` en la URL.
+3. **Pago**: `/intent` devuelve el `clientSecret`, se monta el **Payment Element** de Stripe y "Pagar" llama a `stripe.confirmPayment({ redirect: 'if_required' })` y después a `/confirm`. Hay una cuenta atrás hasta `expiresAt`.
+4. **Reanudar**: `/shop/checkout?order=<id>` retoma el pago (recarga, 3D Secure, campana o "Mis reservas"). Si Stripe ya cobró, confirma directamente.
+5. **Pagos pendientes**: la campana del header (`PendingPaymentsStore`) muestra los pedidos sin pagar y lleva a "Mis reservas".
+
+Solo las cuentas con rol `user` pueden comprar. Tarjeta de prueba: `4242 4242 4242 4242`, fecha futura y cualquier CVC.
+
 ## Convenciones
 
-- **Peticiones**: todas pasan por `ApiService`, que devuelve Promises. Los servicios de cada feature (`RoutesService`, `DeparturesService`, `RouteImagesService`) solo definen los endpoints.
-- **Errores**: el `errorInterceptor` muestra un aviso con el mensaje de la API. Las páginas solo capturan el error para no seguir con la acción; por eso los `catch` van vacíos.
-- **Estado**: los listados guardan sus datos en un store con signals. Las páginas de crear y editar no usan el store.
-- **Carga**: cada listado muestra `app-skeleton-loader` mientras carga, `app-error-state` si falla (con botón para reintentar) y `app-empty-state` si no hay datos.
-- **Formularios**: reactive forms. Las reglas replican las del backend (longitudes, rangos y valores permitidos). Los `select` usan listas de opciones definidas en los modelos.
-- **Rutas**: las páginas reciben `:id` como `input()` (`withComponentInputBinding`).
-
-## Notas
-
-- La ruta se identifica por `_id` en la URL (`/routes/:id/edit`). El slug cambia al cambiar el título, así que no es estable.
-- El formulario de rutas no envía `region`: ese campo ya no existe en el backend.
-- Las localizaciones, guías y categorías todavía no tienen endpoints en el backend, así que no se pueden elegir en los formularios.
+- **Peticiones**: todas pasan por `ApiService` (Promises, `withCredentials: true`, cabeceras opcionales). Los servicios solo definen los endpoints. La IA se llama con `fetch` en `AgentService` porque puede tardar más que `apiTimeoutMs`.
+- **Interceptors** (el orden importa): `request → loading → error → auth`. `auth` renueva la sesión ante un 401 y repite la petición; `error` muestra el aviso solo del error final.
+- **Sesión**: los tokens van en cookies HttpOnly; Angular nunca los ve. `AuthStore` expone `user`, `role`, `isAuthenticated` e `isAdmin`.
+- **Estado**: signals en `core/stores`. El carrito ignora respuestas con una `version` menor que la que ya tiene.
+- **Carga**: skeleton mientras carga, estado de error con "Reintentar" y estado vacío.
+- **Formularios**: reactive forms con las mismas reglas que el backend.
+- **Rutas del panel**: reciben `:id` como `input()` (`withComponentInputBinding`).

@@ -60,7 +60,12 @@ const FILTER_KEYS = ['search', 'isActive', 'status', 'routeId', 'priceMin', 'pri
                   <td class="px-4 py-3 font-medium">{{ departure.route?.title ?? 'Ruta no disponible' }}<span class="block text-xs text-slate-400">{{ departure.sku }}</span></td>
                   <td class="px-4 py-3">{{ formatDate(departure.startDatetime) }}</td>
                   <td class="px-4 py-3">{{ formatDate(departure.endDatetime) }}</td>
-                  <td class="px-4 py-3">{{ departure.bookedParticipants }} / {{ departure.capacity }}</td>
+                  <td class="px-4 py-3">
+                    {{ departure.bookedParticipants }} / {{ departure.capacity }}
+                    @if (departure.reservedParticipants > 0) {
+                      <span class="block text-xs text-amber-700">+{{ departure.reservedParticipants }} pendientes de pago</span>
+                    }
+                  </td>
                   <td class="px-4 py-3">{{ departure.price | number: '1.2-2' }} €</td>
                   <td class="px-4 py-3">
                     <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">

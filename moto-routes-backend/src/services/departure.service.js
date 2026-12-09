@@ -24,6 +24,20 @@ async function buildSlug(routeId, startDatetime, excludeId = null) {
 
 const notFound = () => new AppError("Salida no encontrada", 404);
 
+/**
+ * Borrar o cancelar exige que la salida no tenga plazas vendidas ni apartadas (lo comprueba el
+ * propio UPDATE). Si no se pudo, decide si es 404 (no existe) o 409 (tiene reservas).
+ */
+async function seatsConflictOrNotFound(id) {
+  const current = await departureRepository.findById(id);
+  if (!current) return notFound();
+  return new AppError(
+    `La salida tiene ${current.bookedParticipants} plazas vendidas y ${current.reservedParticipants} pendientes de pago: ` +
+      "no se puede borrar ni cancelar. Desactívala para dejar de venderla",
+    409
+  );
+}
+
 export const departureService = {
   async list(query = {}) {
     return departureRepository.findAll(parseListQuery(query, DEPARTURE_FILTERS));
@@ -87,6 +101,11 @@ export const departureService = {
       throw new AppError("Las plazas reservadas no pueden superar la capacidad", 400);
     }
 
+    // Las plazas apartadas por checkouts pendientes también ocupan capacidad.
+    if (merged.bookedParticipants + (merged.reservedParticipants ?? 0) > merged.capacity) {
+      throw new AppError("Hay plazas apartadas en pagos pendientes: la capacidad no puede ser menor que vendidas + apartadas", 400);
+    }
+
     // 4. Preparar los datos a guardar (el slug depende de la ruta y de la fecha)
     const data = { ...payload };
     if (payload.routeId !== undefined || payload.startDatetime !== undefined) {
@@ -105,9 +124,10 @@ export const departureService = {
       );
     }
 
-    // 5. Guardar
-    const updated = await departureRepository.update(id, data);
-    if (!updated) throw notFound();
+    // 5. Guardar (cancelar solo si no tiene plazas vendidas ni apartadas)
+    const cancelling = payload.status === "cancelled" && current.status !== "cancelled";
+    const updated = await departureRepository.update(id, data, { requireNoSeats: cancelling });
+    if (!updated) throw cancelling ? await seatsConflictOrNotFound(id) : notFound();
     return updated;
   },
 
@@ -121,14 +141,15 @@ export const departureService = {
     if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
       throw new AppError("El id debe ser un UUID válido", 400);
     }
-    const updated = await departureRepository.update(id, { status });
-    if (!updated) throw notFound();
+    const cancelling = status === "cancelled";
+    const updated = await departureRepository.update(id, { status }, { requireNoSeats: cancelling });
+    if (!updated) throw cancelling ? await seatsConflictOrNotFound(id) : notFound();
     return updated;
   },
 
   async remove(id) {
     const removed = await departureRepository.softDelete(id);
-    if (!removed) throw notFound();
+    if (!removed) throw await seatsConflictOrNotFound(id);
     return removed;
   },
 

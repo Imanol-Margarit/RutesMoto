@@ -6,10 +6,11 @@ import { BrandLogo } from '../../shared/components/brand-logo/brand-logo';
 import { ChatWidget } from '../../shared/components/chat-widget/chat-widget';
 import { WishlistLink } from '../../shared/components/wishlist-link/wishlist-link';
 import { CartIcon } from '../../shared/components/cart-icon/cart-icon';
+import { PendingPaymentsIcon } from '../../shared/components/pending-payments-icon/pending-payments-icon';
 
 @Component({
   selector: 'app-shop-layout',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, ChatWidget, WishlistLink, CartIcon],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, ChatWidget, WishlistLink, CartIcon, PendingPaymentsIcon],
   template: `
     <div class="flex min-h-screen flex-col bg-frost">
       <header class="sticky top-0 z-30 border-b border-sage/70 bg-mint/90 backdrop-blur">
@@ -33,6 +34,7 @@ import { CartIcon } from '../../shared/components/cart-icon/cart-icon';
             @if (isAuthenticated()) {
               <app-wishlist-link />
               <app-cart-icon />
+              <app-pending-payments-icon />
               @if (canWrite()) {
                 <a routerLink="/routes" class="btn-secondary !py-1.5 text-sm">Panel</a>
               }

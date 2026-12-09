@@ -33,7 +33,9 @@ export interface ShopDeparture {
   endDatetime: string;
   capacity: number;
   bookedParticipants: number;
+  reservedParticipants: number;
   price: number;
+  /** capacity - bookedParticipants - reservedParticipants (lo calcula el backend). */
   seatsLeft: number;
 }
 

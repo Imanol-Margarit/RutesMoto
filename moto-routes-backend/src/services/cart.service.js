@@ -13,12 +13,7 @@ import { AppError } from "../utils/app-error.js";
  *  - Orden de bloqueo siempre igual (primero el carrito, después la salida) para evitar deadlocks.
  * Idempotencia: POST /cart/items pasa por el middleware de idempotency_keys.
  *
- * Preparado para el checkout futuro (no implementado todavía):
- *   1. carrito 'active' -> order (status 'converted')
- *   2. cada línea -> order_items (con el precio de ese momento)
- *   3. procesar el pago (payments)
- *   4. generar bookings
- *   5. sumar las plazas a departures.booked_participants (disponibilidad), con FOR UPDATE
+ * Checkout: ver checkout.service (carrito 'converted' -> order -> order_items -> payment -> bookings).
  */
 
 const round2 = (value) => Math.round(value * 100) / 100;
@@ -30,7 +25,8 @@ const VERSION_CONFLICT = "Tu carrito ha cambiado (quizá desde otra pestaña). L
 /** Una línea del carrito con su subtotal y si se puede reservar todavía. */
 function toCartItem(row) {
   const unitPrice = Number(row.price);
-  const seatsLeft = Math.max(0, row.capacity - row.bookedParticipants);
+  // Libres = capacidad - vendidas - apartadas por checkouts pendientes de pago.
+  const seatsLeft = Math.max(0, row.capacity - row.bookedParticipants - row.reservedParticipants);
   const available = row.bookable && row.quantity <= seatsLeft;
 
   return {

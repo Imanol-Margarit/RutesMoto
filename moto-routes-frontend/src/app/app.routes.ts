@@ -57,6 +57,11 @@ export const routes: Routes = [
         loadChildren: () => import('./features/users/users.routes').then((m) => m.USERS_ROUTES)
       },
       {
+        path: 'bookings',
+        canActivate: [adminGuard],
+        loadChildren: () => import('./features/bookings/bookings.routes').then((m) => m.BOOKINGS_ROUTES)
+      },
+      {
         path: 'roles',
         canActivate: [adminGuard],
         loadChildren: () => import('./features/roles/roles.routes').then((m) => m.ROLES_ROUTES)

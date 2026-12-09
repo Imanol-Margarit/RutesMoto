@@ -1,11 +1,12 @@
 import { Component, input, output } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { CartSummary as CartSummaryData } from '../../../../core/models/cart.model';
 
-/** Resumen del carrito: totales que calcula el backend, vaciar y (futuro) checkout. */
+/** Resumen del carrito: totales que calcula el backend, vaciar e ir al checkout. */
 @Component({
   selector: 'app-cart-summary',
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, RouterLink],
   template: `
     @let s = summary();
     <aside class="card sticky top-24 space-y-4">
@@ -32,9 +33,13 @@ import { CartSummary as CartSummaryData } from '../../../../core/models/cart.mod
         </div>
       </dl>
 
-      <!-- El checkout (orders, pagos y bookings) llegará en una fase posterior -->
-      <button type="button" class="btn-primary w-full" disabled title="Próximamente">Continuar con la reserva</button>
-      <p class="text-center text-xs text-slate-400">El pago estará disponible próximamente.</p>
+      @if (s.unavailableItems > 0) {
+        <button type="button" class="btn-primary w-full" disabled>Finalizar compra</button>
+        <p class="text-center text-xs text-rose-600">Quita las salidas no disponibles para continuar.</p>
+      } @else {
+        <a routerLink="/shop/checkout" class="btn-primary block w-full text-center"
+           [class.pointer-events-none]="busy()" [class.opacity-50]="busy()">Finalizar compra</a>
+      }
 
       <button type="button" class="w-full text-sm font-medium text-rose-600 hover:text-rose-700 disabled:opacity-50"
               [disabled]="busy()" (click)="clear.emit()">

@@ -21,6 +21,11 @@ export const SHOP_ROUTES: Routes = [
     loadComponent: () => import('./pages/shop-cart/shop-cart').then((m) => m.ShopCart)
   },
   {
+    path: 'checkout',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/shop-checkout/shop-checkout').then((m) => m.ShopCheckout)
+  },
+  {
     path: 'rutas/:slug',
     loadComponent: () => import('./pages/shop-detail/shop-detail').then((m) => m.ShopDetail)
   }

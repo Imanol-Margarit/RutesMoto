@@ -51,3 +51,4 @@ export function parseListQuery(query, spec) {
   }
   return filters;
 }
+export const BOOKING_FILTERS = { search: "string", status: ["pending_payment", "confirmed", "expired", "cancelled", "completed"] };

@@ -12,13 +12,19 @@ const CONSTRAINT_MESSAGES = {
   departures_sku_key: "Ya existe una salida con ese SKU",
   departures_dates_check: "La fecha de fin debe ser posterior a la de inicio",
   departures_booked_check: "Las plazas reservadas no pueden superar la capacidad",
+  chk_departure_seats: "Las plazas vendidas no pueden superar la capacidad",
+  chk_departure_availability: "No quedan plazas suficientes en esta salida",
   uq_comments_ruta_user: "Ya has comentado esta ruta: edita tu comentario",
   comments_rating_check: "La valoración debe estar entre 1 y 5",
   uq_wishlists_user_ruta: "Esa ruta ya está en tu lista de deseos",
   uq_carts_user_active: "Ya tienes un carrito activo",
   uq_cart_items_cart_departure: "Esa salida ya está en tu carrito",
   cart_items_quantity_check: "La cantidad debe ser mayor que 0",
-  uq_idempotency_keys_user_key: "Esa clave de idempotencia ya se ha usado"
+  uq_idempotency_keys_user_key: "Esa clave de idempotencia ya se ha usado",
+  uq_orders_cart: "Este carrito ya se ha convertido en un pedido",
+  uq_payments_stripe_intent: "Ese pago de Stripe ya está enlazado a otro pedido",
+  orders_order_number_key: "No se pudo generar el número de pedido. Inténtalo de nuevo",
+  bookings_booking_code_key: "No se pudo generar el localizador de la reserva. Inténtalo de nuevo"
 };
 
 /** Traduce los errores de PostgreSQL a respuestas HTTP en español. */

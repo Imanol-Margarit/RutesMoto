@@ -1,5 +1,6 @@
 import { pool } from "../config/db.js";
 import { orderItemModel, orderModel, paymentModel } from "../models/order.model.js";
+import { escapeLike } from "../utils/list-filters.js";
 
 const toMoney = (value) => (value === null || value === undefined ? value : Number(value));
 
@@ -227,5 +228,99 @@ export const orderRepository = {
       payment: order.payment ? { ...order.payment, amount: toMoney(order.payment.amount) } : null,
       items: order.items.map((item) => ({ ...item, unitPrice: toMoney(item.unitPrice), subtotal: toMoney(item.subtotal) }))
     };
+  },
+
+  /**
+   * Panel: pedidos con cliente, pago y líneas, los más recientes primero.
+   * Filtros: status y search (nº de pedido, email o nombre del cliente).
+   * hostUserId: si llega (rol host), solo los pedidos con alguna línea de sus rutas y solo esas líneas.
+   */
+  async findAllForPanel(filters = {}, { hostUserId = null } = {}) {
+    const params = [];
+    const add = (value) => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+    const hostParam = hostUserId ? add(hostUserId) : null;
+    const where = ["o.deleted_at IS NULL"];
+    if (hostParam) where.push(`EXISTS (${hostItemsExists(hostParam)})`);
+    if (filters.status !== undefined) where.push(`o.status = ${add(filters.status)}`);
+    if (filters.search) {
+      const pattern = add(`%${escapeLike(filters.search)}%`);
+      where.push(`(o.order_number ILIKE ${pattern} OR u.email ILIKE ${pattern}
+                   OR (u.first_name || ' ' || u.last_name) ILIKE ${pattern})`);
+    }
+    const { rows } = await pool.query(
+      `${panelOrderSelect(hostParam)} WHERE ${where.join(" AND ")} ORDER BY o.created_at DESC`,
+      params
+    );
+    return rows.map(toPanelOrder);
+  },
+
+  /** Panel: un pedido (con las mismas reglas de host que findAllForPanel) o null. */
+  async findByIdForPanel(orderId, { hostUserId = null } = {}) {
+    const params = [orderId];
+    const hostParam = hostUserId ? (params.push(hostUserId), "$2") : null;
+    const { rows } = await pool.query(
+      `${panelOrderSelect(hostParam)}
+       WHERE o.id = $1 AND o.deleted_at IS NULL${hostParam ? ` AND EXISTS (${hostItemsExists(hostParam)})` : ""}`,
+      params
+    );
+    return rows[0] ? toPanelOrder(rows[0]) : null;
   }
 };
+
+// ── Panel de pedidos ─────────────────────────────────────────────────────────
+
+// Rutas del host (rutas.host_id -> hosts.user_id = usuario de la sesión). "r" es la ruta de la línea.
+const hostRoutesCondition = (param) => `r.host_id IN (SELECT h.id FROM hosts AS h WHERE h.user_id = ${param})`;
+
+// ¿El pedido "o" tiene alguna línea de las rutas del host?
+const hostItemsExists = (param) => `
+  SELECT 1 FROM ${orderItemModel.table} AS oi
+  JOIN departures AS d ON d.id = oi.departure_id
+  JOIN rutas AS r ON r.id = d.ruta_id
+  WHERE oi.order_id = o.id AND oi.deleted_at IS NULL AND ${hostRoutesCondition(param)}`;
+
+// Pedido con cliente, último pago y líneas (con su reserva). Si hostParam, solo las líneas del host.
+const panelOrderSelect = (hostParam) => `
+  SELECT o.id AS "_id", o.order_number AS "orderNumber", o.status,
+         o.total_amount AS "totalAmount", o.currency,
+         o.created_at AS "createdAt", o.updated_at AS "updatedAt",
+         json_build_object('_id', u.id, 'firstName', u.first_name, 'lastName', u.last_name, 'email', u.email) AS "user",
+         (SELECT json_build_object(
+                   '_id', p.id, 'amount', p.amount, 'currency', p.currency, 'method', p.method,
+                   'provider', p.provider, 'status', p.status, 'transactionRef', p.transaction_ref,
+                   'stripePaymentIntentId', p.stripe_payment_intent_id, 'errorMessage', p.error_message,
+                   'paidAt', p.paid_at)
+          FROM ${paymentModel.table} AS p
+          WHERE p.order_id = o.id AND p.deleted_at IS NULL
+          ORDER BY p.created_at DESC LIMIT 1) AS payment,
+         COALESCE((
+           SELECT json_agg(json_build_object(
+                    '_id', oi.id, 'quantity', oi.quantity, 'unitPrice', oi.unit_price, 'subtotal', oi.subtotal,
+                    'bookingCode', b.booking_code, 'bookingStatus', b.status, 'expiresAt', b.expires_at,
+                    'departure', json_build_object('_id', d.id, 'sku', d.sku,
+                                                   'startDatetime', d.start_datetime, 'endDatetime', d.end_datetime),
+                    'route', json_build_object('_id', r.id, 'title', r.title, 'slug', r.slug)
+                  ) ORDER BY oi.created_at)
+           FROM ${orderItemModel.table} AS oi
+           JOIN departures AS d ON d.id = oi.departure_id
+           JOIN rutas AS r ON r.id = d.ruta_id
+           LEFT JOIN bookings AS b ON b.order_item_id = oi.id AND b.deleted_at IS NULL
+           WHERE oi.order_id = o.id AND oi.deleted_at IS NULL${hostParam ? ` AND ${hostRoutesCondition(hostParam)}` : ""}
+         ), '[]'::json) AS items
+  FROM ${orderModel.table} AS o
+  JOIN users AS u ON u.id = o.user_id`;
+
+// itemsTotal: suma de las líneas devueltas (para un host, solo lo que corresponde a sus rutas).
+function toPanelOrder(row) {
+  const items = row.items.map((item) => ({ ...item, unitPrice: toMoney(item.unitPrice), subtotal: toMoney(item.subtotal) }));
+  return {
+    ...row,
+    totalAmount: toMoney(row.totalAmount),
+    itemsTotal: Math.round(items.reduce((sum, item) => sum + item.subtotal, 0) * 100) / 100,
+    payment: row.payment ? { ...row.payment, amount: toMoney(row.payment.amount) } : null,
+    items
+  };
+}

@@ -561,4 +561,13 @@ Necesita `STRIPE_SECRET_KEY=sk_test_...` en el `.env` (sin ella → **503**). El
 
 ### Reservas
 - `GET {{baseUrl}}/api/bookings/me` → **200** con mis reservas (estado, `expiresAt`, ruta, salida, pedido).
-- `GET {{baseUrl}}/api/bookings?search=&status=confirmed` como `admin@` o `lucia@` → **200** con todas las reservas y el cliente. Como `marcos@` → **403**.
+- `GET {{baseUrl}}/api/bookings?search=&status=confirmed` como `admin@` → **200** con todas las reservas y el cliente. Como `lucia@` (host) → solo las de sus rutas. Como `marcos@` → **403**.
+
+### Pedidos (panel, solo lectura)
+- `GET {{baseUrl}}/api/orders?search=&status=paid` como `admin@` → **200** con todos los pedidos: cliente, pago (`stripePaymentIntentId`, `paidAt`, `errorMessage`), líneas con su reserva e `itemsTotal`.
+- Como `lucia@` (host) → solo los pedidos que tienen alguna línea de sus rutas, y solo esas líneas (`itemsTotal` suma lo suyo; `totalAmount` es el total del pedido).
+- `GET {{baseUrl}}/api/orders/{{orderId}}` → **200** con el detalle. Id inexistente (o, para el host, pedido sin líneas suyas) → **404**. Id no UUID → **400**. `status=otro` → **400**.
+- Como `marcos@` → **403**. Sin sesión → **401**.
+
+### Salidas terminadas
+- Cada 5 minutos (y al arrancar), las salidas `scheduled`/`full` cuyo `endDatetime` ya pasó pasan a `completed`, y sus reservas `confirmed` también. Prueba: edita una salida con reservas confirmadas para que termine en el pasado, reinicia el backend y mira `GET /api/departures/{{departureId}}` y `GET /api/bookings/me`.

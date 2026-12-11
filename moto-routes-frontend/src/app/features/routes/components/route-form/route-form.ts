@@ -53,7 +53,7 @@ const notBlank: ValidatorFn = (control: AbstractControl): ValidationErrors | nul
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div>
           <label for="distanceKm" class="mb-1 block text-sm font-medium text-slate-700">Distancia (km)</label>
-          <input id="distanceKm" formControlName="distanceKm" type="number" min="0" step="0.1" class="input" />
+          <input id="distanceKm" formControlName="distanceKm" type="number" min="0.1" step="0.1" class="input" />
           @if (showError('distanceKm')) {
             <p class="error">{{ errorMessage('distanceKm') }}</p>
           }
@@ -176,10 +176,10 @@ export class RouteForm {
   readonly statuses = STATUS_OPTIONS;
   readonly isEditing = computed(() => this.route() !== null);
 
-  // Las reglas replican las del backend (Zod): título ≤ 120, descripción ≤ 500, distancia 0–9999.99...
+  // Las reglas replican las del backend (Zod): título ≤ 120, descripción ≤ 500, distancia 0.1–9999.99...
   readonly form = this.fb.nonNullable.group({
     title: ['', [Validators.required, notBlank, Validators.maxLength(120)]],
-    distanceKm: [0, [Validators.required, Validators.min(0), Validators.max(9999.99)]],
+    distanceKm: new FormControl<number | null>(null, [Validators.required, Validators.min(0.1), Validators.max(9999.99)]),
     difficulty: ['media' as RouteDifficulty, Validators.required],
     surface: ['asfalto' as RouteSurface, Validators.required],
     description: ['', Validators.maxLength(500)],
@@ -188,7 +188,7 @@ export class RouteForm {
     hostId: new FormControl<string | null>(null),
     categoryId: new FormControl<string | null>(null),
     locationId: new FormControl<string | null>(null),
-    status: ['publicada' as RouteStatus],
+    status: ['borrador' as RouteStatus],
     isActive: [true]
   });
 

@@ -67,6 +67,17 @@ export const bookingRepository = {
     );
   },
 
+  /** Reservas confirmadas cuya salida ya terminó -> 'completed'. Devuelve cuántas. */
+  async completeFinished(client = pool) {
+    const { rowCount } = await client.query(
+      `UPDATE ${bookingModel.table} AS b SET status = 'completed', updated_at = NOW()
+       FROM departures AS d
+       WHERE d.id = b.departure_id AND b.status = 'confirmed'
+         AND d.end_datetime <= NOW() AND b.deleted_at IS NULL`
+    );
+    return rowCount;
+  },
+
   /** Reservas de un usuario, las más recientes primero. */
   async findByUser(userId) {
     const { rows } = await pool.query(
@@ -78,14 +89,18 @@ export const bookingRepository = {
     return rows.map(toBooking);
   },
 
-  /** Todas las reservas (panel). Filtros: status y search (localizador, pedido, cliente o ruta). */
-  async findAll(filters = {}) {
+  /**
+   * Reservas del panel. Filtros: status y search (localizador, pedido, cliente o ruta).
+   * hostUserId: si llega (rol host), solo las reservas de sus rutas (rutas.host_id -> hosts.user_id).
+   */
+  async findAll(filters = {}, { hostUserId = null } = {}) {
     const params = [];
     const add = (value) => {
       params.push(value);
       return `$${params.length}`;
     };
     const where = ["b.deleted_at IS NULL"];
+    if (hostUserId) where.push(`r.host_id IN (SELECT h.id FROM hosts AS h WHERE h.user_id = ${add(hostUserId)})`);
     if (filters.status !== undefined) where.push(`b.status = ${add(filters.status)}`);
     if (filters.search) {
       const pattern = add(`%${escapeLike(filters.search)}%`);

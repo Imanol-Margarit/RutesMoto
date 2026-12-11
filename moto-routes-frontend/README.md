@@ -43,6 +43,7 @@ src/app/
 ├── features/
 │   ├── shop/              Tienda: home, listado, detalle, wishlist, carrito y checkout
 │   ├── profile/           Perfil y "Mis reservas"
+│   ├── orders/            Panel: pedidos con su pago y sus líneas (solo lectura)
 │   ├── bookings/          Panel: listado de reservas (solo lectura)
 │   ├── routes/            Panel: rutas e imágenes
 │   ├── departures/        Panel: salidas
@@ -58,7 +59,7 @@ src/app/
 | `/login`, `/register` | Sesión | Público |
 | `/shop/wishlist`, `/shop/cart`, `/shop/checkout` | Wishlist, carrito y pago | Con sesión |
 | `/profile` (`#reservas`) | Perfil y "Mis reservas" | Con sesión |
-| `/routes`, `/departures`, `/hosts`, `/categories`, `/locations`, `/users`, `/roles`, `/bookings` | Panel | Admin o host |
+| `/routes`, `/departures`, `/hosts`, `/categories`, `/locations`, `/users`, `/roles`, `/orders`, `/bookings` | Panel | Admin o host (en `/orders` y `/bookings` el host solo ve lo de sus rutas) |
 
 ## Compra
 

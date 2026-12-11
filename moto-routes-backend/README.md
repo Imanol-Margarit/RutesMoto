@@ -99,14 +99,14 @@ src/
   services/                  Lógica de negocio (stripe.service.js solo habla con Stripe)
   utils/                     Errores, JWT, contraseñas, códigos, slug, SKU, filtros y respuestas
   app.js                     Configuración de Express
-  server.js                  Arranque y tareas periódicas (caducidad de pagos, limpieza de idempotencia)
+  server.js                  Arranque y tareas periódicas (caducidad de pagos, salidas terminadas, limpieza de idempotencia)
 ```
 
 ## Endpoints
 
 Todos empiezan por `/api`. La lista completa con cuerpos y respuestas está en Swagger (`/api/docs`) y en `postman.md`.
 
-**Panel** (admin o host):
+**Panel** (admin o host; en pedidos y reservas el host solo ve lo de sus rutas):
 
 | Recurso | Endpoints |
 |---|---|
@@ -115,6 +115,7 @@ Todos empiezan por `/api`. La lista completa con cuerpos y respuestas está en S
 | Guías, categorías, localizaciones | Mismo patrón en `/hosts`, `/categories`, `/locations` |
 | Usuarios y roles | Mismo patrón en `/users` y `/roles` |
 | Imágenes | `GET/POST /<entidad>/:id/images`, `PATCH/DELETE /<entidad>/:id/images/:imageId` |
+| Pedidos | `GET /orders` (filtros `search`, `status`), `GET /orders/:id` (solo lectura) |
 | Reservas | `GET /bookings` (filtros `search`, `status`) |
 
 **Autenticación y perfil**: `POST /auth/register`, `/login`, `/refresh`, `/logout`, `GET /auth/me`, `GET/PUT /profile`.
@@ -139,6 +140,7 @@ Todos empiezan por `/api`. La lista completa con cuerpos y respuestas está en S
 3. **Intent** (`POST /payments/:orderId/intent`): crea (o reutiliza) **un único PaymentIntent por pedido** y devuelve el `clientSecret` para el Payment Element de Stripe.
 4. **Confirm** (`POST /payments/:orderId/confirm`): consulta el PaymentIntent en Stripe, valida importe, moneda y `metadata`, y solo si está `succeeded` marca pago y pedido `paid`, pasa las plazas de apartadas a vendidas y confirma las reservas.
 5. **Caducidad**: cada minuto se caducan los pedidos vencidos: reservas `expired`, pedido `cancelled`, pago `failed`, plazas liberadas y PaymentIntent cancelado en Stripe (o devuelto si justo se cobró).
+6. **Terminadas**: cada 5 minutos, las salidas cuyo fin ya pasó pasan a `completed`, y sus reservas confirmadas también.
 
 ## Casos límite cubiertos
 

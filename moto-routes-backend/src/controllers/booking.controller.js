@@ -13,7 +13,7 @@ export const bookingController = {
 
   async list(req, res, next) {
     try {
-      const data = await bookingService.list(req.query);
+      const data = await bookingService.list(req.query, req.user);
       return respond(res, 200, "Listado de reservas obtenido correctamente", data);
     } catch (error) {
       return next(error);

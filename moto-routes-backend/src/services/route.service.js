@@ -33,6 +33,20 @@ async function validateRouteRefs(data) {
   }
 }
 
+// Una ruta solo se puede publicar si tiene los datos que se muestran en la tienda.
+function validatePublishable(route) {
+  if (route.status !== "publicada") return;
+  const missing = [];
+  if (!(Number(route.distanceKm) > 0)) missing.push("distancia");
+  if (!route.description) missing.push("descripción");
+  if (!route.startPoint) missing.push("punto de salida");
+  if (!route.categoryId) missing.push("categoría");
+  if (!route.locationId) missing.push("localización");
+  if (missing.length > 0) {
+    throw new AppError(`Para publicar la ruta falta: ${missing.join(", ")}`, 400);
+  }
+}
+
 async function validateCanDeactivateRoute(routeId) {
   if (await departureRepository.hasOpenForRoute(routeId)) {
     throw new AppError("No puedes desactivar ni borrar una ruta con salidas que aún no han terminado", 409);
@@ -70,8 +84,11 @@ export const routeService = {
 
   async create(payload) {
     await validateRouteRefs(payload);
+    // Si no se indica el estado, la ruta nace como borrador.
+    const data = { status: "borrador", ...payload };
+    validatePublishable(data);
     const slug = await uniqueSlug(payload.title);
-    return routeRepository.create({ ...payload, slug });
+    return routeRepository.create({ ...data, slug });
   },
 
   async update(id, payload) {
@@ -86,10 +103,7 @@ export const routeService = {
     if (!current) throw notFound();
     
     //validar los atriburos necesarios
-    const merged = { ...current, ...payload };
-    if (merged.status === "publicada" && !merged.startPoint) {
-      throw new AppError("Una ruta publicada necesita un punto de salida", 400);
-    }
+    validatePublishable({ ...current, ...payload });
 
     const data = { ...payload };
     // Solo cambia el slug si cambia el título.
@@ -128,7 +142,12 @@ export const routeService = {
       throw new AppError("El id debe ser un UUID válido", 400);
     }
 
-    // 2. Guardar el nuevo estado
+    // 2. Comprobar que se puede publicar
+    const current = await routeRepository.findById(id);
+    if (!current) throw notFound();
+    validatePublishable({ ...current, status });
+
+    // 3. Guardar el nuevo estado
     const updated = await routeRepository.update(id, { status });
     if (!updated) throw notFound();
     return updated;

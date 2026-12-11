@@ -26,7 +26,7 @@ router.get("/me", bookingController.listMine);
  * @swagger
  * /api/bookings:
  *   get:
- *     summary: Todas las reservas (panel admin/host)
+ *     summary: Reservas del panel (admin ve todas; host, solo las de sus rutas)
  *     tags: [Reservas]
  *     security: [{ cookieAuth: [] }]
  *     parameters:

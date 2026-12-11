@@ -22,6 +22,7 @@ const definition = {
     { name: "Lista de deseos", description: "Rutas guardadas por el usuario logueado" },
     { name: "Carrito", description: "Carrito del usuario logueado: salidas concretas y plazas" },
     { name: "Checkout", description: "Compra del carrito: pedido, líneas, pago (simulado) y reservas" },
+    { name: "Pedidos", description: "Gestión de pedidos del panel (solo lectura). Admin: todos; host: los de sus rutas" },
     { name: "Reservas", description: "Reservas (tickets) generadas en el checkout" },
     { name: "Pagos", description: "Pago de un pedido con Stripe (PaymentIntents). Solo rol user" }
   ],

@@ -176,6 +176,15 @@ export const departureRepository = {
     );
   },
 
+  /** Salidas terminadas (fin pasado) que seguían 'scheduled' o 'full' -> 'completed'. Devuelve cuántas. */
+  async completeFinished(client = pool) {
+    const { rowCount } = await client.query(
+      `UPDATE departures SET status = 'completed', updated_at = NOW()
+       WHERE status IN ('scheduled', 'full') AND end_datetime <= NOW() AND deleted_at IS NULL`
+    );
+    return rowCount;
+  },
+
   /** Solo para explicar por qué falló reserveSeats (no se usa para validar). */
   async findSeatsInfo(departureId, client = pool) {
     const { rows } = await client.query(

@@ -1,6 +1,7 @@
 import { parseListQuery, DEPARTURE_FILTERS } from "../utils/list-filters.js";
 import { randomUUID } from "node:crypto";
 import { departureRepository } from "../repositories/departure.repository.js";
+import { bookingRepository } from "../repositories/booking.repository.js";
 import { buildSku } from "../utils/sku.util.js";
 import { routeRepository } from "../repositories/route.repository.js";
 import { AppError } from "../utils/app-error.js";
@@ -159,3 +160,34 @@ export const departureService = {
     return restored;
   }
 };
+
+/**
+ * Marca como terminadas las salidas cuyo fin ya pasó ('scheduled'/'full' -> 'completed') y sus
+ * reservas confirmadas ('confirmed' -> 'completed'). Cada paso es un único UPDATE atómico; las
+ * reservas 'pending_payment' no se tocan (las caduca schedulePaymentExpiration).
+ */
+export async function completeFinishedDepartures() {
+  const departures = await departureRepository.completeFinished();
+  const bookings = await bookingRepository.completeFinished();
+  return { departures, bookings };
+}
+
+/** Ejecuta completeFinishedDepartures al arrancar y después cada 5 minutos. */
+export function scheduleDepartureCompletion() {
+  let running = false;
+  const run = () => {
+    if (running) return;
+    running = true;
+    completeFinishedDepartures()
+      .then(({ departures, bookings }) => {
+        if (departures || bookings) console.log(`Salidas terminadas: ${departures}. Reservas completadas: ${bookings}`);
+      })
+      .catch((error) => console.error("No se pudieron completar las salidas terminadas:", error.message))
+      .finally(() => {
+        running = false;
+      });
+  };
+
+  void run();
+  setInterval(run, 5 * 60 * 1000).unref();
+}

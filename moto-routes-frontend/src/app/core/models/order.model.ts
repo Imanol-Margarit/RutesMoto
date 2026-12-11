@@ -60,3 +60,56 @@ export interface PaymentIntentResult {
 export interface CheckoutInput {
   paymentMethod: PaymentMethod;
 }
+
+// ── Panel de pedidos (GET /orders, GET /orders/:id) ─────────────────────────
+
+export const ORDER_STATUS_CLASSES: Record<OrderStatus, string> = {
+  pending: 'bg-amber-100 text-amber-800',
+  paid: 'bg-teal-100 text-teal-800',
+  cancelled: 'bg-rose-100 text-rose-700'
+};
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  pending: 'Pendiente',
+  paid: 'Pagado',
+  failed: 'Fallido',
+  refunded: 'Devuelto'
+};
+
+export const PAYMENT_STATUS_CLASSES: Record<PaymentStatus, string> = {
+  pending: 'bg-amber-100 text-amber-800',
+  paid: 'bg-teal-100 text-teal-800',
+  failed: 'bg-slate-200 text-slate-600',
+  refunded: 'bg-sky-100 text-sky-800'
+};
+
+/** Línea del pedido en el panel: con el SKU de la salida y la caducidad de su reserva. */
+export interface PanelOrderItem extends Omit<OrderItem, 'departure'> {
+  expiresAt: string | null;
+  departure: { _id: string; sku: string; startDatetime: string; endDatetime: string };
+}
+
+/** Pago en el panel: con los datos de Stripe. */
+export interface PanelPayment extends Payment {
+  currency: string;
+  stripePaymentIntentId: string | null;
+  errorMessage: string | null;
+}
+
+/**
+ * Pedido del panel. Un host solo recibe las líneas de sus rutas: itemsTotal suma esas líneas;
+ * totalAmount es el total del pedido completo.
+ */
+export interface PanelOrder {
+  _id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  totalAmount: number;
+  itemsTotal: number;
+  currency: string;
+  createdAt: string;
+  updatedAt: string;
+  user: { _id: string; firstName: string; lastName: string; email: string };
+  payment: PanelPayment | null;
+  items: PanelOrderItem[];
+}

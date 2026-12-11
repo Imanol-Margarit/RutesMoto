@@ -7,8 +7,9 @@ export const bookingService = {
     return bookingRepository.findByUser(userId);
   },
 
-  /** Todas las reservas (panel admin/host). */
-  async list(query) {
-    return bookingRepository.findAll(parseListQuery(query, BOOKING_FILTERS));
+  /** Reservas del panel: el admin ve todas; el host, solo las de sus rutas. */
+  async list(query, user) {
+    const hostUserId = user.role === "host" ? user.id : null;
+    return bookingRepository.findAll(parseListQuery(query, BOOKING_FILTERS), { hostUserId });
   }
 };

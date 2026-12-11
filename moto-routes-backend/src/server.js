@@ -3,6 +3,7 @@ import { connectDB } from "./config/db.js";
 import app from "./app.js";
 import { scheduleIdempotencyCleanup } from "./middlewares/idempotency.middleware.js";
 import { schedulePaymentExpiration } from "./services/payment.service.js";
+import { scheduleDepartureCompletion } from "./services/departure.service.js";
 const PORT = process.env.PORT || 3000;
 
 connectDB()
@@ -11,6 +12,8 @@ connectDB()
     scheduleIdempotencyCleanup();
     // Caduca los pedidos sin pagar a tiempo (libera sus plazas) al arrancar y cada minuto.
     schedulePaymentExpiration();
+    // Pasa a completed las salidas terminadas y sus reservas confirmadas, al arrancar y cada 5 min.
+    scheduleDepartureCompletion();
     app.listen(PORT, () => console.log(`API escuchando en el puerto ${PORT}`));
   })
   .catch((err) => {
